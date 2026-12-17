@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      N8N_IMAGE: docker.n8n.io/n8nio/n8n:3.6.5
       N8N_ENCRYPTION_KEY: ${{ secrets.N8N_ENCRYPTION_KEY }}
       YOUR_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
@@ -24,13 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install n8n
-        run: npm install -g n8n@3.6.5   # replace with your version from Step 1
-
       - name: Build credentials from GitHub Secrets
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -39,13 +33,24 @@ jobs:
           GOOGLE_SA_PRIVATE_KEY: ${{ secrets.GOOGLE_SA_PRIVATE_KEY }}
         run: node scripts/make-credentials.js
 
+      - name: Pull n8n image
+        run: |
+          docker pull "$N8N_IMAGE"
+          mkdir -p n8n-data
+          sudo chown -R 1000:1000 n8n-data
+
       - name: Import credentials and workflow
         run: |
-          n8n import:credentials --input=credentials.json
-          n8n import:workflow --input=workflow/job-search-autopilot.json
+          RUN="docker run --rm -e N8N_ENCRYPTION_KEY -e YOUR_CHAT_ID -e N8N_BLOCK_ENV_ACCESS_IN_NODE -e GENERIC_TIMEZONE -e TZ -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED -v $PWD/n8n-data:/home/node/.n8n -v $PWD:/work:ro $N8N_IMAGE"
+          $RUN import:credentials --input=/work/credentials.json
+          $RUN import:workflow --input=/work/workflow/job-search-autopilot.json
           rm -f credentials.json
 
       - name: Run the workflow once
         run: |
           WF_ID=$(node -p "require('./workflow/job-search-autopilot.json').id")
-          n8n execute --id="$WF_ID"
+          docker run --rm \
+            -e N8N_ENCRYPTION_KEY -e YOUR_CHAT_ID -e N8N_BLOCK_ENV_ACCESS_IN_NODE \
+            -e GENERIC_TIMEZONE -e TZ -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED \
+            -v "$PWD/n8n-data:/home/node/.n8n" \
+            "$N8N_IMAGE" execute --id="$WF_ID"
