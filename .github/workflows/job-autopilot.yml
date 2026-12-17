@@ -33,11 +33,26 @@ jobs:
           GOOGLE_SA_PRIVATE_KEY: ${{ secrets.GOOGLE_SA_PRIVATE_KEY }}
         run: node scripts/make-credentials.js
 
-      - name: Pull n8n image
+      - name: Pull n8n image and prepare data folder
         run: |
+          test -n "$N8N_ENCRYPTION_KEY" || { echo "Secret N8N_ENCRYPTION_KEY is missing or empty"; exit 1; }
           docker pull "$N8N_IMAGE"
           mkdir -p n8n-data
           sudo chown -R 1000:1000 n8n-data
+
+      - name: Start n8n once to initialise its database
+        run: |
+          docker run -d --name n8n-init \
+            -e N8N_ENCRYPTION_KEY -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED \
+            -p 5678:5678 \
+            -v "$PWD/n8n-data:/home/node/.n8n" \
+            "$N8N_IMAGE"
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:5678/healthz > /dev/null; then echo "n8n is up"; break; fi
+            sleep 2
+          done
+          docker logs n8n-init | tail -n 20
+          docker stop n8n-init
 
       - name: Import credentials and workflow
         run: |
