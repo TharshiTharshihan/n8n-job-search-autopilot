@@ -1,0 +1,16 @@
+# Secrets
+.env
+*.key
+*secret*
+
+# n8n local data (contains encrypted credentials and database)
+.n8n/
+n8n_data/
+database.sqlite
+
+# Node / OS noise
+node_modules/
+.DS_Store
+Thumbs.db
+
+credentials.json

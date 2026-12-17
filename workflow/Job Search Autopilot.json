@@ -1,0 +1,835 @@
+{
+  "name": "Job Search Autopilot",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "48bb3e9a-8a66-4230-95c2-4dde7ca831a9",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1JzrQ8wmjZpF4SWItiHvUQoAqHCEHZ4D8nBRysxo14c8/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1JzrQ8wmjZpF4SWItiHvUQoAqHCEHZ4D8nBRysxo14c8/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1616,
+        16
+      ],
+      "id": "ed5afa86-3955-4565-aa14-ae35310d9e9c",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleApi": {
+          "id": "HZ5LJajdVsTwyKzt",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c13e8a8e-6624-4dfc-974c-3706ab4d2128",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://remotive.com/api/remote-jobs?category=software-dev&limit=50",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        656,
+        -240
+      ],
+      "id": "a5b10f08-45f4-43c2-b126-c309aace16eb",
+      "name": "Remotive"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "jobs",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -240
+      ],
+      "id": "095b9409-fbe4-49ce-912d-c3dc873c0d7e",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "url": "https://itpro.lk/rss/software-engineering/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        -64
+      ],
+      "id": "86e36ca7-e95d-4e2c-ab6e-74913955b078",
+      "name": "RSS Read",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://itpro.lk/rss/web-development/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        112
+      ],
+      "id": "6ddca26f-5c65-40e7-af9f-1649f8818ab5",
+      "name": "RSS Read1",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://itpro.lk/rss/devops-cloud/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        288
+      ],
+      "id": "012b0315-5c5d-481e-9361-15c513cac9b8",
+      "name": "RSS Read2",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1184,
+        -16
+      ],
+      "id": "cace277d-ec57-4ed0-b428-647e1d148ed9",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---------- EDIT THESE TO CHANGE WHAT YOU RECEIVE ----------\nconst INCLUDE = /(software|developer|engineer|full[\\s-]?stack|back[\\s-]?end|front[\\s-]?end|web|devops|cloud|sre|mern|java|node|react|python)/i;\nconst EXCLUDE = /\\b(senior|sr|lead|principal|staff|head|manager|architect|director)\\b/i;\nconst REMOTE_OK = /(worldwide|anywhere|asia|apac|sri lanka)/i; // Remotive only\n// -----------------------------------------------------------\n\nconst clean = (html) => (html || '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&nbsp;/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 1500);\n\nconst jobs = [];\n\nfor (const item of $input.all()) {\n  const j = item.json;\n  let job;\n\n  if (j.company_name) {\n    // Remotive API item\n    job = {\n      source: 'Remotive',\n      title: j.title,\n      company: j.company_name,\n      location: j.candidate_required_location || '',\n      url: j.url,\n      description: clean(j.description),\n    };\n    if (!REMOTE_OK.test(job.location)) continue;\n  } else {\n    // ITPro.lk RSS item\n    job = {\n      source: 'ITPro.lk',\n      title: j.title,\n      company: j.creator || '',\n      location: 'Sri Lanka',\n      url: j.link,\n      description: clean(j.contentSnippet || j.content),\n    };\n  }\n\n  if (!job.title || !job.url) continue;\n  if (!INCLUDE.test(job.title)) continue;\n  if (EXCLUDE.test(job.title)) continue;\n  jobs.push({ json: job });\n}\n\nreturn jobs;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        16
+      ],
+      "id": "3714ade7-eac9-48a8-ae73-bea4ece651a5",
+      "name": "Prepare Jobs"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Existing rows from the Google Sheet\nconst seen = new Set(\n  $input.all().map(i => i.json.url).filter(Boolean)\n);\n\n// Jobs prepared earlier in this run\nconst jobs = $('Prepare Jobs').all();\n\nconst fresh = [];\nfor (const item of jobs) {\n  const url = item.json.url;\n  if (!seen.has(url)) {\n    seen.add(url);   // also removes duplicates inside this run\n    fresh.push(item);\n  }\n}\nreturn fresh;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        16
+      ],
+      "id": "125869df-b3f6-4742-b8ba-68ae9e57d734",
+      "name": "Remove Seen Jobs"
+    },
+    {
+      "parameters": {
+        "maxItems": 8
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        2064,
+        16
+      ],
+      "id": "574a482f-533c-4c24-aabf-fc9c901f2fa4",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a strict recruiter assistant. Score how well this job fits the candidate.\n\nCandidate:\n{{ $json.profile }}\n\nJob:\nTitle: {{ $json.title }}\nCompany: {{ $json.company }}\nLocation: {{ $json.location }}\nDescription: {{ $json.description }}\n\nRules:\n- score is 0 to 100. 90+ excellent fit for a fresher with these skills, 70-89 good, below 50 poor.\n- Penalise heavily roles needing 3+ years of experience.\n- Penalise roles not located in Sri Lanka or not open to remote workers from Sri Lanka.\n- reason: maximum 2 sentences.\n- missing_skills: up to 5 skills the job wants that the candidate lacks.\nReturn only the JSON.\n- If the job requires production experience or 2+ years, the score must be at most 60.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 4000
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2512,
+        16
+      ],
+      "id": "d8b2f5d6-341e-4595-9879-480294e9cc96",
+      "name": "Score Job",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2448,
+        224
+      ],
+      "id": "eacc4e73-a3fc-48eb-879f-9e3b05b0dbb2",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "4ynal8L2GeNSs9MY",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"score\": 85, \"reason\": \"Short explanation\", \"missing_skills\": [\"Kubernetes\"]}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2640,
+        224
+      ],
+      "id": "7630850a-caad-4ff5-a35f-cbf05cfff10b",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8d5bad2a-f5f9-4c5d-9560-9b68c7b7dba0",
+              "name": "profile",
+              "value": "Fresher software developer (Computer Engineering graduate), based in Sri Lanka, open to Sri Lanka and remote roles. Skills: React, Node.js/Express, MongoDB, Java, Spring Boot, JavaScript, Docker, GitHub Actions CI/CD, AWS (EC2, S3, IAM), Apache Kafka, microservices, JWT/RBAC, REST APIs, basic Python and LLM APIs/RAG. Projects: MERN ticket booking system (deployed), Kafka microservices platform, n8n AI automations. Looking for: Associate/Junior Software Engineer, Full Stack, DevOps. 0-1 years experience.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2288,
+        16
+      ],
+      "id": "3d09497a-dcc5-4332-b07e-b66e63fe53f8",
+      "name": "Add Profile"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9603153f-a8d2-4c55-b16c-7ec9d39180a7",
+              "name": "date",
+              "value": "={{ $now.format('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "db1713ca-649c-4fe0-ad91-9dc5af2c6e63",
+              "name": "source",
+              "value": "={{ $('Add Profile').item.json.source }}",
+              "type": "string"
+            },
+            {
+              "id": "711ef2bb-f995-47ae-a349-57167cde5cd1",
+              "name": "title",
+              "value": "={{ $('Add Profile').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "96434247-6b65-47f8-bdc2-65b533d9ed5b",
+              "name": "company",
+              "value": "={{ $('Add Profile').item.json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "62b6ee06-3b18-4916-9e17-5031ca73ef73",
+              "name": "location",
+              "value": "={{ $('Add Profile').item.json.location }}",
+              "type": "string"
+            },
+            {
+              "id": "b57689d6-1c40-455a-9ae9-023fd96c909a",
+              "name": "url",
+              "value": "={{ $('Add Profile').item.json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "1be1546b-ccc3-44e6-8138-7cf6e0e38db4",
+              "name": "score",
+              "value": "={{ $json.output.score }}",
+              "type": "number"
+            },
+            {
+              "id": "f4d725be-9051-4f28-8b5e-19acae686467",
+              "name": "reason",
+              "value": "={{ $json.output.reason }}",
+              "type": "string"
+            },
+            {
+              "id": "751238ea-f62a-4f8b-a8bf-d38154072bde",
+              "name": "missing_skills",
+              "value": "={{ $json.output.missing_skills.join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "d3763351-c22b-4ba0-b17c-8fcc9f4d3961",
+              "name": "status",
+              "value": "={{ $json.output.score >= 70 ? 'alerted' : 'low score' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2864,
+        16
+      ],
+      "id": "398d89eb-75a2-4972-8c5b-64e4eba29388",
+      "name": "Combine Result"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1JzrQ8wmjZpF4SWItiHvUQoAqHCEHZ4D8nBRysxo14c8/edit?usp=drivesdk",
+          "__regex": "https:\\/\\/(?:drive|docs)\\.google\\.com(?:\\/.*|)\\/d\\/([0-9a-zA-Z\\-_]+)(?:\\/.*|)"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1JzrQ8wmjZpF4SWItiHvUQoAqHCEHZ4D8nBRysxo14c8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "missing_skills",
+              "displayName": "missing_skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3088,
+        16
+      ],
+      "id": "564f606c-a020-47cb-94f8-702886bd6ee9",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleApi": {
+          "id": "HZ5LJajdVsTwyKzt",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e4d6a92c-459a-46aa-9605-3abf2d78f927",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3088,
+        208
+      ],
+      "id": "1900bfcd-0474-429f-9936-278f96c47a44",
+      "name": "IF Good Match"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a short, polite application email from the candidate to the hiring team.\n\nCandidate: {{ $('Add Profile').item.json.profile }}\nJob: {{ $json.title }} at {{ $json.company }}\nJob description: {{ $('Add Profile').item.json.description }}\n\nRules:\n- Maximum 110 words, plain text.\n- Start with \"Dear Hiring Team,\" and end with \"Kind regards,\" followed by my name: Tharshihan.\n- Only mention skills and projects that appear in the candidate profile. For other requirements, say I am keen to learn them.",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        3312,
+        112
+      ],
+      "id": "cfdaaae4-3604-4d30-b371-9c350e15656b",
+      "name": "Draft Message",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        3248,
+        320
+      ],
+      "id": "1ad4c27b-9513-4749-98de-777b44332a0f",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "4ynal8L2GeNSs9MY",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "912371513",
+        "text": "=🎯 {{ $('Combine Result').item.json.title }} ({{ $('Combine Result').item.json.company || 'company not listed' }})\nSource: {{ $('Combine Result').item.json.source }} | Score: {{ $('Combine Result').item.json.score }}/100\nWhy: {{ $('Combine Result').item.json.reason }}\nMissing: {{ $('Combine Result').item.json.missing_skills || 'none' }}\nApply: {{ $('Combine Result').item.json.url }}\n\nDraft email:\n{{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3664,
+        112
+      ],
+      "id": "8baa8c31-777e-47df-be7f-2b0f91320e71",
+      "name": "Send a text message",
+      "webhookId": "4376b6d4-ffb7-48f9-8a82-9cd07993a61b",
+      "credentials": {
+        "telegramApi": {
+          "id": "2J18uGDJKcsTcJWB",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        []
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Remotive",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remotive": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS Read1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Prepare Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Jobs": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Remove Seen Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Seen Jobs": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "Add Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score Job",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Score Job",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Job": {
+      "main": [
+        [
+          {
+            "node": "Combine Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Profile": {
+      "main": [
+        [
+          {
+            "node": "Score Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Result": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF Good Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        []
+      ]
+    },
+    "IF Good Match": {
+      "main": [
+        [
+          {
+            "node": "Draft Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Message",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Message": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3a533789-5e60-40a7-a24d-5ecb402d53fc",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "wLGrO0Fj2nye8MUK",
+  "tags": []
+}

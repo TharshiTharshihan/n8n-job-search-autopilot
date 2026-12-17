@@ -1,0 +1,51 @@
+name: Job Search Autopilot
+
+on:
+  schedule:
+    - cron: "30 3 * * *"   # 03:30 UTC = 09:00 in Sri Lanka
+  workflow_dispatch:         # lets you start it by hand from the Actions tab
+
+concurrency:
+  group: job-search-autopilot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      N8N_ENCRYPTION_KEY: ${{ secrets.N8N_ENCRYPTION_KEY }}
+      YOUR_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      GENERIC_TIMEZONE: Asia/Colombo
+      TZ: Asia/Colombo
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install n8n
+        run: npm install -g n8n@3.6.5   # replace with your version from Step 1
+
+      - name: Build credentials from GitHub Secrets
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_SA_EMAIL: ${{ secrets.GOOGLE_SA_EMAIL }}
+          GOOGLE_SA_PRIVATE_KEY: ${{ secrets.GOOGLE_SA_PRIVATE_KEY }}
+        run: node scripts/make-credentials.js
+
+      - name: Import credentials and workflow
+        run: |
+          n8n import:credentials --input=credentials.json
+          n8n import:workflow --input=workflow/job-search-autopilot.json
+          rm -f credentials.json
+
+      - name: Run the workflow once
+        run: |
+          WF_ID=$(node -p "require('./workflow/job-search-autopilot.json').id")
+          n8n execute --id="$WF_ID"
