@@ -1,0 +1,13 @@
+Write a short message (under 90 words) from a fresher software developer to the hiring team for this job.
+
+Rules:
+- Mention one or two relevant skills from the profile that match the job.
+- Be specific, polite and natural. No clichés like "I am writing to express my interest".
+- Do not claim experience that is not in the profile.
+- Sign off with: <YOUR NAME>
+
+Profile:
+{{ $('Add Profile').item.json.profile }}
+
+Job: {{ $json.title }} at {{ $json.company }}
+Why it matches: {{ $json.reason }}
