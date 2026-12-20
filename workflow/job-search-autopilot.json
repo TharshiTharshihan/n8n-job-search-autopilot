@@ -2,17 +2,6 @@
   "name": "Job Search Autopilot",
   "nodes": [
     {
-      "parameters": {},
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
-      "position": [
-        0,
-        0
-      ],
-      "id": "48bb3e9a-8a66-4230-95c2-4dde7ca831a9",
-      "name": "When clicking ‘Execute workflow’"
-    },
-    {
       "parameters": {
         "authentication": "serviceAccount",
         "documentId": {
@@ -179,7 +168,7 @@
     },
     {
       "parameters": {
-        "maxItems": 8
+        "maxItems": 3
       },
       "type": "n8n-nodes-base.limit",
       "typeVersion": 1,
@@ -200,7 +189,7 @@
         },
         "batching": {
           "batchSize": 1,
-          "delayBetweenBatches": 4000
+          "delayBetweenBatches": 13000
         }
       },
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
@@ -212,7 +201,8 @@
       "id": "d8b2f5d6-341e-4595-9879-480294e9cc96",
       "name": "Score Job",
       "retryOnFail": true,
-      "waitBetweenTries": 5000
+      "waitBetweenTries": 5000,
+      "maxTries": 2
     },
     {
       "parameters": {
@@ -532,7 +522,8 @@
       ],
       "id": "cfdaaae4-3604-4d30-b371-9c350e15656b",
       "name": "Draft Message",
-      "retryOnFail": true
+      "retryOnFail": true,
+      "maxTries": 2
     },
     {
       "parameters": {
@@ -580,11 +571,6 @@
   ],
   "pinData": {},
   "connections": {
-    "When clicking ‘Execute workflow’": {
-      "main": [
-        []
-      ]
-    },
     "Schedule Trigger": {
       "main": [
         [
@@ -825,9 +811,10 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "3a533789-5e60-40a7-a24d-5ecb402d53fc",
+  "versionId": "41f3d3a5-aa74-49af-8778-54218140d47d",
   "meta": {
-    "templateCredsSetupCompleted": true
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a9bd9ac0cdecdb1a41f002a481a4e1f04b25e963fb6a60bd0736601d2119ee69"
   },
   "nodeGroups": [],
   "id": "wLGrO0Fj2nye8MUK",
