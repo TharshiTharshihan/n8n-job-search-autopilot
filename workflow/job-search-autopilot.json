@@ -317,7 +317,7 @@
             {
               "id": "751238ea-f62a-4f8b-a8bf-d38154072bde",
               "name": "missing_skills",
-              "value": "={{ $json.output.missing_skills.join(', ') }}",
+              "value": "={{ ($json.output.missing_skills || []).join(', ') }}",
               "type": "string"
             },
             {
@@ -512,7 +512,10 @@
         "messages": {
           "messageValues": []
         },
-        "batching": {}
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 13000
+        }
       },
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
@@ -523,7 +526,8 @@
       "id": "cfdaaae4-3604-4d30-b371-9c350e15656b",
       "name": "Draft Message",
       "retryOnFail": true,
-      "maxTries": 2
+      "maxTries": 2,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -546,7 +550,7 @@
     },
     {
       "parameters": {
-        "chatId": "912371513",
+        "chatId": "={{ $env.YOUR_CHAT_ID }}",
         "text": "=🎯 {{ $('Combine Result').item.json.title }} ({{ $('Combine Result').item.json.company || 'company not listed' }})\nSource: {{ $('Combine Result').item.json.source }} | Score: {{ $('Combine Result').item.json.score }}/100\nWhy: {{ $('Combine Result').item.json.reason }}\nMissing: {{ $('Combine Result').item.json.missing_skills || 'none' }}\nApply: {{ $('Combine Result').item.json.url }}\n\nDraft email:\n{{ $json.text }}",
         "additionalFields": {
           "appendAttribution": false
@@ -567,6 +571,19 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        240
+      ],
+      "id": "5e1b7c1e-1111-4a2b-9c3d-000000000001",
+      "name": "When Executed by Another Workflow"
     }
   ],
   "pinData": {},
@@ -804,6 +821,32 @@
           }
         ]
       ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Remotive",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -813,8 +856,7 @@
   },
   "versionId": "41f3d3a5-aa74-49af-8778-54218140d47d",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "a9bd9ac0cdecdb1a41f002a481a4e1f04b25e963fb6a60bd0736601d2119ee69"
+    "templateCredsSetupCompleted": true
   },
   "nodeGroups": [],
   "id": "wLGrO0Fj2nye8MUK",
