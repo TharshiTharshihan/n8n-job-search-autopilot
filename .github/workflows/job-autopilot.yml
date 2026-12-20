@@ -16,6 +16,7 @@ jobs:
     env:
       N8N_IMAGE: docker.n8n.io/n8nio/n8n:3.6.5
       N8N_ENCRYPTION_KEY: ${{ secrets.N8N_ENCRYPTION_KEY }}
+      N8N_ENV_FEAT_ENCRYPTION_KEY_ROTATION: "false"
       YOUR_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       GENERIC_TIMEZONE: Asia/Colombo
@@ -43,7 +44,8 @@ jobs:
       - name: Start n8n once to initialise its database
         run: |
           docker run -d --name n8n-init \
-            -e N8N_ENCRYPTION_KEY -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED \
+            -e N8N_ENCRYPTION_KEY -e N8N_ENV_FEAT_ENCRYPTION_KEY_ROTATION \
+            -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED \
             -p 5678:5678 \
             -v "$PWD/n8n-data:/home/node/.n8n" \
             "$N8N_IMAGE"
@@ -56,7 +58,7 @@ jobs:
 
       - name: Import credentials and workflow
         run: |
-          RUN="docker run --rm -e N8N_ENCRYPTION_KEY -e YOUR_CHAT_ID -e N8N_BLOCK_ENV_ACCESS_IN_NODE -e GENERIC_TIMEZONE -e TZ -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED -v $PWD/n8n-data:/home/node/.n8n -v $PWD:/work:ro $N8N_IMAGE"
+          RUN="docker run --rm -e N8N_ENCRYPTION_KEY -e N8N_ENV_FEAT_ENCRYPTION_KEY_ROTATION -e YOUR_CHAT_ID -e N8N_BLOCK_ENV_ACCESS_IN_NODE -e GENERIC_TIMEZONE -e TZ -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED -v $PWD/n8n-data:/home/node/.n8n -v $PWD:/work:ro $N8N_IMAGE"
           $RUN import:credentials --input=/work/credentials.json
           $RUN import:workflow --input=/work/workflow/job-search-autopilot.json
           rm -f credentials.json
@@ -65,7 +67,7 @@ jobs:
         run: |
           WF_ID=$(node -p "require('./workflow/job-search-autopilot.json').id")
           docker run --rm \
-            -e N8N_ENCRYPTION_KEY -e YOUR_CHAT_ID -e N8N_BLOCK_ENV_ACCESS_IN_NODE \
+            -e N8N_ENCRYPTION_KEY -e N8N_ENV_FEAT_ENCRYPTION_KEY_ROTATION -e YOUR_CHAT_ID -e N8N_BLOCK_ENV_ACCESS_IN_NODE \
             -e GENERIC_TIMEZONE -e TZ -e N8N_DIAGNOSTICS_ENABLED -e N8N_VERSION_NOTIFICATIONS_ENABLED \
             -v "$PWD/n8n-data:/home/node/.n8n" \
             "$N8N_IMAGE" execute --id="$WF_ID"
